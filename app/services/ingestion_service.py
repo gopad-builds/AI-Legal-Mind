@@ -7,8 +7,10 @@ from pathlib import Path
 from app.parsers.pdf_parser import extract_pdf_document
 from app.parsers.docx_parser import extract_docx_document
 from app.schemas.ingestion import IngestionError, IngestionResponse
+from app.services.chunking_service import chunk_and_save
 from app.services.segmentation_service import segment_and_save
 from app.utils.text_utils import clean_document
+from app.services.embedding_service import embed_and_save
 
 logger = logging.getLogger(__name__)
 
@@ -195,7 +197,9 @@ def process_document(upload_result: dict) -> IngestionResponse:
     parsed_metadata = parsed.get("metadata", {})
     # Clean extracted text before quality check and provenance
     content = clean_document(content)
-    segment_and_save(document_id, content)
+    segments = segment_and_save(document_id, content)
+    chunks=chunk_and_save(document_id, segments)
+    embed_and_save(document_id, chunks)
     total_units = len(content)
     status, errors = _quality_check(content)
 
