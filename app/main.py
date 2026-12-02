@@ -6,7 +6,8 @@ from app.api.upload import upload_router
 from app.core.config import Settings
 from app.core.logging_config import setup_logging
 import logging
-
+from app.api.retrieval import retrieval_router
+from app.db.database import init_db
 
 
 
@@ -19,8 +20,11 @@ app = FastAPI(
     debug=settings.debug
 )
 
+init_db()  # Initialize the database and create tables if they don't exist
+
 app.include_router(document_router)
 app.include_router(upload_router)
+app.include_router(retrieval_router)
 
 logger.info("LegalMindAI started successfully")
 

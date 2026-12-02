@@ -11,3 +11,6 @@ pytesseract
 pillow
 docling
 sentence-transformers
+psycopg2-binary
+sqlalchemy
+pgvector

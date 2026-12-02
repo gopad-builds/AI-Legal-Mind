@@ -11,6 +11,10 @@ from app.services.chunking_service import chunk_and_save
 from app.services.segmentation_service import segment_and_save
 from app.utils.text_utils import clean_document
 from app.services.embedding_service import embed_and_save
+from app.db.database import SessionLocal
+from app.repository.document_repository import save_document
+from app.repository.chunk_repository import save_chunks
+
 
 logger = logging.getLogger(__name__)
 
@@ -197,13 +201,38 @@ def process_document(upload_result: dict) -> IngestionResponse:
     parsed_metadata = parsed.get("metadata", {})
     # Clean extracted text before quality check and provenance
     content = clean_document(content)
-    segments = segment_and_save(document_id, content)
-    chunks=chunk_and_save(document_id, segments)
-    embed_and_save(document_id, chunks)
     total_units = len(content)
     status, errors = _quality_check(content)
-
     enriched_content, warnings = _attach_provenance(content, document_id, original_filename, file_type, file_hash)
+    segments = segment_and_save(document_id, content)
+    chunks=chunk_and_save(document_id, segments)
+    embeddings=embed_and_save(document_id, chunks) #storing embeddings in local storage as json
+
+
+    # store embeddings to postgresql
+    db = SessionLocal()
+    try:
+        save_document(db, {
+            "document_id": document_id,
+            "original_filename": original_filename,
+            "court_name": segments.get("document_metadata", {}).get("court"),
+            "case_number": segments.get("document_metadata", {}).get("case_number"),
+            "judge": segments.get("document_metadata", {}).get("judge"),
+            "file_type": file_type,
+            "file_hash": file_hash,
+            "status": status,
+        })
+        save_chunks(db, document_id, embeddings)
+        db.commit() #permanently save the document and chunks to the database.
+        logger.info("Document %s persisted to PostgreSQL", document_id)
+    except Exception:
+        db.rollback()
+        logger.exception("Failed to persist document %s to PostgreSQL", document_id)
+        raise
+    finally:
+        db.close()
+
+    
     extracted_units = sum(1 for u in enriched_content if u.get("text", "").strip())
 
     # Issue 1 + 3: save complete document data with metadata, ensure dir exists
